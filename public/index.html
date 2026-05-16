@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Hall setup status</title>
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <div class="wrap">
+      <nav class="nav">
+        <a href="/">Submit status</a>
+        <a href="/dashboard.html">View all halls</a>
+      </nav>
+
+      <header>
+        <h1>Hall setup status</h1>
+        <p>Mark each line ready or not ready and add remarks for your tech lead.</p>
+      </header>
+
+      <form id="status-form">
+        <section class="card">
+          <h2>Hall</h2>
+          <div class="field">
+            <label for="hall_name">Hall name</label>
+            <input
+              type="text"
+              id="hall_name"
+              name="hall_name"
+              required
+              placeholder="e.g. Hall A, Main auditorium"
+              autocomplete="off"
+            />
+          </div>
+          <div class="field">
+            <label for="tech_name">Your name (optional)</label>
+            <input
+              type="text"
+              id="tech_name"
+              name="tech_name"
+              placeholder="e.g. Alex"
+              autocomplete="name"
+            />
+          </div>
+        </section>
+
+        <section class="card">
+          <h2>Checklist</h2>
+          <div id="checklist"></div>
+        </section>
+
+        <section class="card">
+          <h2>General remark</h2>
+          <div class="field">
+            <label for="general_remark">Notes for the whole hall</label>
+            <textarea
+              id="general_remark"
+              name="general_remark"
+              rows="3"
+              placeholder="Anything else the team should know…"
+            ></textarea>
+          </div>
+        </section>
+
+        <button type="submit" class="btn" id="submit-btn">Submit status</button>
+      </form>
+    </div>
+
+    <div id="toast" class="toast" role="status"></div>
+
+    <script type="module">
+      import { CHECKLIST } from "/app.js";
+
+      const checklistEl = document.getElementById("checklist");
+      const form = document.getElementById("status-form");
+      const toast = document.getElementById("toast");
+      const submitBtn = document.getElementById("submit-btn");
+
+      for (const item of CHECKLIST) {
+        const row = document.createElement("div");
+        row.className = "check-row";
+        row.innerHTML = `
+          <div class="check-label">
+            ${item.label}
+            ${item.hint ? `<small>${item.hint}</small>` : ""}
+          </div>
+          <div class="status-toggle">
+            <input type="radio" name="${item.key}" id="${item.key}_ready" value="ready" required />
+            <label class="ready" for="${item.key}_ready">Ready</label>
+            <input type="radio" name="${item.key}" id="${item.key}_not_ready" value="not_ready" />
+            <label class="not-ready" for="${item.key}_not_ready">Not ready</label>
+          </div>
+          <div class="remark-field field">
+            <label for="${item.key}_remark">Remark</label>
+            <textarea id="${item.key}_remark" rows="1" placeholder="Optional"></textarea>
+          </div>
+        `;
+        checklistEl.appendChild(row);
+      }
+
+      function showToast(message, type = "success") {
+        toast.textContent = message;
+        toast.className = `toast show ${type}`;
+        setTimeout(() => toast.classList.remove("show"), 3500);
+      }
+
+      form.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        submitBtn.disabled = true;
+
+        const items = {};
+        for (const { key } of CHECKLIST) {
+          const status = form.querySelector(`input[name="${key}"]:checked`)?.value;
+          const remark = document.getElementById(`${key}_remark`).value.trim();
+          items[key] = { status, remark };
+        }
+
+        const body = {
+          hall_name: form.hall_name.value,
+          tech_name: form.tech_name.value,
+          general_remark: form.general_remark.value,
+          items,
+        };
+
+        try {
+          const res = await fetch("/api/submissions", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(body),
+          });
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.error || "Submit failed");
+          showToast(`Saved for ${body.hall_name.trim()}`);
+          form.general_remark.value = "";
+          for (const { key } of CHECKLIST) {
+            document.getElementById(`${key}_remark`).value = "";
+          }
+        } catch (err) {
+          showToast(err.message, "error");
+        } finally {
+          submitBtn.disabled = false;
+        }
+      });
+
+      const params = new URLSearchParams(location.search);
+      if (params.get("hall")) {
+        form.hall_name.value = params.get("hall");
+      }
+    </script>
+  </body>
+</html>
